@@ -111,6 +111,7 @@ fn connection(s: &AppState) -> View {
                 View::button("从手环读取", "action:download").disabled_if(!s.connected || s.busy),
             ),
     );
+    children.push(View::text("从手环读取会直接载入课表，替换插件当前的课程、名称和设置。").font(12));
     children.push(card(
         "JSON 文本",
         [
@@ -168,6 +169,10 @@ fn courses(s: &AppState) -> View {
     card(
         "课程",
         [
+            View::new(ui::ElementType::Div, None)
+                .row().align_center().gap(8)
+                .child(View::text(format!("课程表名称：{}", s.table.name)).grow())
+                .child(View::button("修改名称", "table:rename")),
             fields,
             View::button("添加课程", "course:add"),
             View::text(format!("已配置 {} 门课程", s.table.courses.len())),

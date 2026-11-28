@@ -44,9 +44,19 @@ pub struct Upload {
 }
 #[derive(Clone)]
 pub struct Download {
-    pub session_id: u64,
     pub size: u32,
-    pub offset: u32,
+    pub data: Vec<u8>,
+}
+impl Download {
+    pub fn new(size: u32) -> Self { Self { size, data: Vec::new() } }
+    pub fn remaining(&self) -> usize { self.size as usize - self.data.len() }
+    pub fn append(&mut self, bytes: &[u8]) -> Result<bool, String> {
+        if bytes.is_empty() || bytes.len() > self.remaining() {
+            return Err("设备返回了无效读取数据".into());
+        }
+        self.data.extend_from_slice(bytes);
+        Ok(self.remaining() == 0)
+    }
 }
 impl Default for AppState {
     fn default() -> Self {
