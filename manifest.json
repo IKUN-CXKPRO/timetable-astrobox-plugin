@@ -1,9 +1,9 @@
 {
-  "name": "课程表同步",
+  "name": "课程表模块同步",
   "icon": "icon.png",
   "version": "0.1.1",
-  "description": "编辑、导入导出并同步兼容 TimetableConnect 的课程表与作息时间。",
-  "author": "课程表项目",
+  "description": "编辑、导入导出并同步课程表模块数据。",
+  "author": "IKUN_CXKPRO",
   "website": "",
   "entry": "timetable_astrobox_plugin.wasm",
   "wasi_version": 3,
