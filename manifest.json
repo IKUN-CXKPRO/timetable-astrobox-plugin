@@ -1,0 +1,13 @@
+{
+  "name": "课程表同步",
+  "icon": "icon.png",
+  "version": "0.1.0",
+  "description": "编辑、导入导出并同步兼容 TimetableConnect 的课程表与作息时间。",
+  "author": "课程表项目",
+  "website": "",
+  "entry": "timetable_astrobox_plugin.wasm",
+  "wasi_version": 3,
+  "api_level": 4,
+  "permissions": ["request", "register_transport_recv", "device"],
+  "additional_files": []
+}

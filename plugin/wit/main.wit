@@ -1,0 +1,12 @@
+package timetable:plugin;
+
+world timetable-v4 {
+  import astrobox:psys-host-v4/device;
+  import astrobox:psys-host-v4/transport;
+  import astrobox:psys-host-v4/register;
+  import astrobox:psys-host-v4/dialog;
+  import astrobox:psys-host-v4/timer;
+  import astrobox:psys-host-v4/ui;
+  export astrobox:psys-plugin-v4/lifecycle;
+  export astrobox:psys-plugin-v4/event;
+}
