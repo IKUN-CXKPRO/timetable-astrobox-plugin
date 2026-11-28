@@ -1,7 +1,7 @@
 {
   "name": "课程表模块同步",
   "icon": "icon.png",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "编辑、导入导出并同步课程表模块数据。",
   "author": "IKUN_CXKPRO",
   "website": "",
