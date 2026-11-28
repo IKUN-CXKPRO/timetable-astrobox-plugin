@@ -108,9 +108,11 @@ pub fn parse_json(text: &str) -> Result<ImportReport, String> {
 
 fn infer_counts_and_starts(t:&mut Table){
     let mut gaps=Vec::new(); for p in t.period_times.windows(2){if let(Some(a),Some(b))=(time_minutes(&p[0].end),time_minutes(&p[1].start)){gaps.push(b.saturating_sub(a));}}
-    let median={let mut x=gaps.clone();x.sort_unstable();if x.is_empty(){10}else{x[x.len()/2]}};
+    // For an even number of gaps use the lower middle: the large lunch gap
+    // must remain an outlier when only two sections are present.
+    let median={let mut x=gaps.clone();x.sort_unstable();if x.is_empty(){10}else{x[(x.len()-1)/2]}};
     let mut counts=Vec::new(); let mut starts=Vec::new(); let mut current=1; let mut last_end=None;
-    for p in &t.period_times { let ps=time_minutes(&p.start).unwrap_or(0); if last_end.map(|e|ps>e+median+5).unwrap_or(true){if current>1{counts.push(current-1);} starts.push(ps); current=1;} else {current+=1;} last_end=time_minutes(&p.end); } if current>1||counts.is_empty(){counts.push(current-1);} while counts.len()<3{counts.push(0);}while starts.len()<3{starts.push(0);} t.period_counts=counts.into_iter().take(3).collect();t.section_starts=starts.into_iter().take(3).collect();
+    for p in &t.period_times { let ps=time_minutes(&p.start).unwrap_or(0); if last_end.map(|e|ps>e+median+5).unwrap_or(true){if !starts.is_empty(){counts.push(current);} starts.push(ps); current=1;} else {current+=1;} last_end=time_minutes(&p.end); } if !starts.is_empty(){counts.push(current);} while counts.len()<3{counts.push(0);}while starts.len()<3{starts.push(0);} t.period_counts=counts.into_iter().take(3).collect();t.section_starts=starts.into_iter().take(3).collect();
 }
 
 pub fn generate_period_times(t:&Table)->Vec<PeriodTime>{
@@ -147,5 +149,6 @@ mod tests {
  #[test] fn sections_reset_and_alternate_breaks(){let t=Table::default();let p=&t.period_times;assert_eq!(p[0].start,"08:00");assert_eq!(p[1].start,"08:55");assert_eq!(p[2].start,"10:00");assert_eq!(p[4].start,"14:00");}
  #[test] fn aliases_and_empty_weeks(){let r=parse_json(r#"{"table":{"课程":[{"课程名":"数学","星期":1,"起始节":1,"结束节":2,"周次":"1-2,4"}],"startDate":"2026-09-21"}}"#).unwrap();assert_eq!(r.table.courses[0].weeks,vec![1,2,4]);assert_eq!(r.table.courses[0].name,"数学");}
  #[test] fn roundtrip_preserves_periods(){let r=parse_json(r#"{"name":"x","pc":[2,0,0],"ps":["08:00"],"periodTimes":[{"period":1,"start":"08:00","end":"08:30"},{"period":2,"start":"08:40","end":"09:20"}],"courses":[]}"#).unwrap();assert_eq!(r.table.period_times[1].end,"09:20");let out=export_json(&r.table,false);assert!(out.contains("09:20"));}
+ #[test] fn inferred_counts_and_week_parity(){let r=parse_json(r#"{"periodTimes":["08:00-08:45","08:55-09:40","14:00-14:45"],"courses":[{"name":"x","day":1,"from":1,"weeks":"odd"}]}"#).unwrap();assert_eq!(r.table.period_counts[0],2);assert_eq!(r.table.period_counts[1],1);assert_eq!(r.table.courses[0].weeks,vec![1,3,5,7,9,11,13,15,17]);}
  #[test] fn device_normalizes_offset(){let mut t=Table::default();t.start_date="2026-09-21".into();t.settings.week_offset=1;let s=device_json(&t).unwrap();assert!(s.contains("2026-09-14"));}
 }

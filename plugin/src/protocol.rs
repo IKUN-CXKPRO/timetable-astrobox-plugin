@@ -30,7 +30,7 @@ pub fn unwrap(d:&[u8])->Option<(Vec<u8>,u32)> {
             (1,0)=>typ=Some(read_var(d,&mut at)?),
             (2,0)=>id=Some(read_var(d,&mut at)?),
             (22,2)=>{
-                let n=read_var(d,&mut at)? as usize; let e=at.checked_add(n)?; let app=d.get(at..e)?; at=e;
+                let n=read_var(d,&mut at)? as usize; let e=at.checked_add(n)?; let app=d.get(at..e)?;
                 let msg=field(app,9,2)?; let basic=field(msg,1,2)?;
                 if field(basic,1,2)? != NAMESPACE { return None; }
                 let f=field(msg,2,2)?; let r=parse(f)?; let packet_id=id?;

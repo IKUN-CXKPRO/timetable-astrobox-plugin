@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+mkdir -p "$ROOT/dist"
 cd "$ROOT/plugin"
 cargo build --target wasm32-wasip2 --release
 cp target/wasm32-wasip2/release/timetable_astrobox_plugin.wasm "$ROOT/dist/"
