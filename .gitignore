@@ -2,3 +2,5 @@
 /dist/*.wasm
 /dist/*.abp
 .DS_Store
+
+/dist/
