@@ -80,13 +80,14 @@ pub fn parse_json(text: &str) -> Result<ImportReport, String> {
     t.duration=u16v(key(obj,&["dt","periodMinutes","每节时长"]),45).clamp(1,180);
     t.break_minutes=u16v(key(obj,&["breakMinutes","课间"]),10).min(120);
     t.big_break_minutes=u16v(key(obj,&["bigBreakMinutes","大课间"]),20).min(180);
-    let has_time = ["pc","ps","dt","breakMinutes","bigBreakMinutes","periodTimes","times","每节时间"].iter().any(|k|obj.contains_key(*k));
+    let has_time = key(obj,&["pc","periodCounts","periodCount","节数","ps","periodStarts","sectionStart","首节时间","dt","periodMinutes","每节时长","breakMinutes","课间","bigBreakMinutes","大课间","periodTimes","times","每节时间"]).is_some();
     let has_pc = key(obj,&["pc","periodCounts","periodCount","节数"]).is_some();
     let has_ps = key(obj,&["ps","periodStarts","sectionStart","首节时间"]).is_some();
     if let Some(v)=key(obj,&["pc","periodCounts","periodCount","节数"]) { let a=array_u8(Some(v)); if !a.is_empty(){t.period_counts=a.into_iter().take(3).map(|n|n.min(8)).collect(); while t.period_counts.len()<3{t.period_counts.push(0);} } }
     if let Some(v)=key(obj,&["ps","periodStarts","sectionStart","首节时间"]) { if let Some(a)=v.as_array(){let starts:Vec<u16>=a.iter().filter_map(|x|x.as_str().and_then(time_minutes)).collect(); if !starts.is_empty(){t.section_starts=starts.into_iter().take(3).collect(); while t.section_starts.len()<3{t.section_starts.push(0);} }} }
     let explicit_times = key(obj,&["periodTimes","times","每节时间"]).and_then(Value::as_array).map(|a| a.iter().filter_map(parse_time_pair).enumerate().map(|(i,(s,e))|PeriodTime{period:(i+1) as u8,start:s,end:e}).collect::<Vec<_>>()).unwrap_or_default();
-    if !explicit_times.is_empty() { t.period_times=explicit_times; let old_counts=t.period_counts.clone(); let old_starts=t.section_starts.clone(); infer_counts_and_starts(&mut t); if has_pc{t.period_counts=old_counts;} if has_ps{t.section_starts=old_starts;} }
+    let has_explicit_times = !explicit_times.is_empty();
+    if has_explicit_times { t.period_times=explicit_times; let old_counts=t.period_counts.clone(); let old_starts=t.section_starts.clone(); infer_counts_and_starts(&mut t); if has_pc{t.period_counts=old_counts;} if has_ps{t.section_starts=old_starts;} }
     else if has_time { t.period_times=generate_period_times(&t); }
     let settings = key(obj,&["settings"]).and_then(Value::as_object);
     if let Some(s)=settings { t.settings.week_offset=i32v(key(s,&["weekOffset"]),0); t.settings.same_length=boolv(key(s,&["sameLength"]),true); t.settings.per_period_minutes=key(s,&["perPeriodMinutes"]).map(|v|v.as_array().unwrap_or(&vec![]).iter().filter_map(|x|x.as_u64().and_then(|n|u16::try_from(n).ok())).collect()).unwrap_or_default(); t.settings.reminder_on=boolv(key(s,&["reminderOn"]),true); t.settings.reminder_minutes=u16v(key(s,&["reminderMinutes"]),20); t.settings.theme_id=strv(key(s,&["themeId"]),"ink"); t.settings.extras=s.iter().filter(|(k,_)|!["weekOffset","sameLength","perPeriodMinutes","reminderOn","reminderMinutes","themeId"].contains(&k.as_str())).map(|(k,v)|(k.clone(),v.clone())).collect(); }
@@ -101,7 +102,7 @@ pub fn parse_json(text: &str) -> Result<ImportReport, String> {
     }
     if t.courses.len()>MAX_COURSES { warnings.push(format!("课程超过{}条，已截断",MAX_COURSES)); t.courses.truncate(MAX_COURSES); }
     t.extras=obj.iter().filter(|(k,_)|!["name","tableName","课表名","startDate","start_date","开始日期","totalWeeks","weeksTotal","总周数","pc","periodCounts","periodCount","节数","ps","periodStarts","sectionStart","首节时间","dt","periodMinutes","每节时长","breakMinutes","课间","bigBreakMinutes","大课间","periodTimes","times","每节时间","settings","courses","lessons","课程"].contains(&k.as_str())).map(|(k,v)|(k.clone(),v.clone())).collect();
-    if !has_time { t.period_times=generate_period_times(&t); }
+    if !has_explicit_times { t.period_times=generate_period_times(&t); }
     if t.period_times.len()>MAX_PERIODS { warnings.push(format!("节次超过{}节，已截断",MAX_PERIODS));t.period_times.truncate(MAX_PERIODS); }
     Ok(ImportReport{table:t,warnings,has_time_fields:has_time})
 }

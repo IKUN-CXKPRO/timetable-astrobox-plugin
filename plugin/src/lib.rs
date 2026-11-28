@@ -4,11 +4,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use base64::Engine;
 use serde_json::Value;
 
-mod model; mod page; mod protocol; mod state; mod view;
+mod schedule; mod json_editor; mod model; mod page; mod protocol; mod state; mod view;
 
 wit_bindgen::generate!({ path: "wit", world: "timetable-v4", generate_all });
 
-use crate::astrobox::psys_host_v4::{device, dialog, register, timer, transport, ui};
+use crate::astrobox::psys_host_v4::{clipboard, device, dialog, register, timer, transport, ui};
 use crate::exports::astrobox::psys_plugin_v4::{event, lifecycle};
 use crate::exports::astrobox::psys_plugin_v4::event::EventType;
 use model::Course;
@@ -32,7 +32,56 @@ async fn connect(){let addr=state::with(|s|s.selected_addr.clone());if addr.is_e
 
 fn parse_hello(p:&[u8])->Option<usize>{if p.len()!=11||p[0]!=1{return None}let chunk=protocol::get_u16(p,1)? as usize;Some(chunk.clamp(256,protocol::DEFAULT_CHUNK))}
 async fn heartbeat(){if !state::with(|s|s.connected && !s.busy && s.pending.is_none()){return}let _=request(protocol::OP_PING,&[]).await;}
-async fn import_file(){let r=dialog::pick_file(dialog::PickConfig{read:true,copy_to:None},dialog::FilterConfig{multiple:false,extensions:vec!["json".into()],default_directory:String::new(),default_file_name:"courses.json".into()}).await;if let Ok(file)=r{if file.name.is_empty(){return}match String::from_utf8(file.data){Ok(text)=>match model::parse_json(&text){Ok(report)=>{let summary=format!("将导入 {} 门课程、{} 周。{}",report.table.courses.len(),report.table.total_weeks,if report.warnings.is_empty(){String::new()}else{format!("提示：{}",report.warnings.join("；"))});let answer=dialog::show_dialog(dialog::DialogType::Alert,dialog::DialogStyle::Website,dialog::DialogInfo{title:"确认导入课程表".into(),content:summary,buttons:vec![dialog::DialogButton{id:"cancel".into(),primary:false,content:"取消".into()},dialog::DialogButton{id:"apply".into(),primary:true,content:"导入".into()}]}).await;if answer.clicked_btn_id!="apply"{return}state::with(|s|{let old=s.table.clone();s.table=report.table;if !report.has_time_fields{s.table.period_counts=old.period_counts;s.table.section_starts=old.section_starts;s.table.duration=old.duration;s.table.break_minutes=old.break_minutes;s.table.big_break_minutes=old.big_break_minutes;s.table.period_times=model::generate_period_times(&s.table);}s.status=if report.warnings.is_empty(){"已导入 JSON".into()}else{format!("已导入，{} 条提示",report.warnings.len())};s.error=false;});save_local();render()},Err(e)=>{state::status(e,true);render()}},Err(_)=>{state::status("JSON 不是 UTF-8 文本",true);render()}}}}
+async fn import_text(text: String) {
+    let current = state::with(|s|s.table.clone());
+    let report = match json_editor::prepare_import(&text, &current) {
+        Ok(report) => report,
+        Err(e) => { state::status(e,true); render(); return; }
+    };
+    let summary = format!("将导入 {} 门课程、{} 周。{}", report.table.courses.len(), report.table.total_weeks, report.warnings.join("；"));
+    let answer = dialog::show_dialog(dialog::DialogType::Alert, dialog::DialogStyle::Website, dialog::DialogInfo {
+        title: "确认导入课程表".into(), content: summary,
+        buttons: vec![dialog::DialogButton{id:"cancel".into(), primary:false, content:"取消".into()}, dialog::DialogButton{id:"apply".into(), primary:true, content:"导入".into()}],
+    }).await;
+    if answer.clicked_btn_id != "apply" { return; }
+    state::with(|s| { s.table = report.table; s.error = false;
+        s.status = if report.warnings.is_empty() { "已导入 JSON".into() } else { format!("已导入：{}", report.warnings.join("；")) };
+    });
+    save_local(); render();
+}
+async fn import_file() {
+    match dialog::pick_file(dialog::PickConfig{read:true,copy_to:None},dialog::FilterConfig{multiple:false,extensions:vec!["json".into()],default_directory:String::new(),default_file_name:"courses.json".into()}).await {
+        Ok(file) if !file.name.is_empty() => match String::from_utf8(file.data) {
+            Ok(text) => import_text(text).await,
+            Err(_) => { state::status("JSON 不是 UTF-8 文本",true);render(); }
+        },
+        Ok(_) => {},
+        Err(e) => { state::status(format!("无法读取 JSON 文件：{e}"),true);render(); }
+    }
+}
+async fn json_action(id: &str, payload: &str) {
+    match id {
+        "json:input" => { state::with(|s|s.json_text=event_value(payload)); return; }
+        "json:paste" => match clipboard::read_text().await {
+            Ok(text) => { state::with(|s|s.json_text=text); state::status("已粘贴，点击导入文本应用课表",false); }
+            Err(e) => state::status(format!("粘贴失败：{e}"),true),
+        },
+        "json:copy" => {
+            let text = state::with(|s|s.json_text.clone());
+            match clipboard::write_text(text).await {
+                Ok(()) => state::status("文本框内容已复制",false),
+                Err(e) => state::status(format!("复制失败：{e}"),true),
+            }
+        }
+        "json:export" => {
+            state::with(json_editor::export_to_editor);
+            state::status("已用当前课程和设置替换文本框内容",false);
+        }
+        "json:import" => { import_text(state::with(|s|s.json_text.clone())).await; return; }
+        _ => return,
+    }
+    render();
+}
 async fn export_file(){let t=state::with(|s|s.table.clone());let data=model::export_json(&t,false).into_bytes();let Ok(session)=dialog::save_file_start(dialog::FilterConfig{multiple:false,extensions:vec!["json".into()],default_directory:String::new(),default_file_name:"courses.json".into()}).await else{return};if dialog::save_file_write_chunk(session.session_id,data).await.is_err()||dialog::save_file_finish(session.session_id).await.is_err(){state::status("导出文件失败",true)}else{state::status("JSON 已导出",false)}render()}
 async fn start_download(){if !state::with(|s|s.connected&&!s.busy&&s.pending.is_none()){state::status("请先连接模块并等待当前操作结束",true);render();return}state::with(|s|{s.busy=true;s.status="正在打开设备课程表…".into();s.error=false;});render();let mut p=Vec::new();p.extend_from_slice(&protocol::path(PATH));if request(protocol::OP_OPEN_READ,&p).await.is_err(){state::status("发送读取请求失败",true);state::with(|s|s.busy=false);render();}}
 async fn drive_download(){let Some((offset,want))=state::with(|s|s.download.as_ref().map(|d|(d.offset,s.chunk.min((d.size-d.offset)as usize))))else{return};if want==0{let _=request(protocol::OP_CLOSE_READ,&[]).await;return}let mut p=Vec::new();protocol::put_u32(&mut p,offset);protocol::put_u16(&mut p,want as u16);if request(protocol::OP_READ,&p).await.is_err(){state::status("发送读取数据请求失败",true);state::with(|s|{s.busy=false;s.download=None});render();}}
@@ -72,9 +121,34 @@ async fn handle_response(r:protocol::Response<'_>){
 }
 async fn receive(encoded:&str){let Ok(bytes)=base64::engine::general_purpose::STANDARD.decode(encoded)else{return};let Some((frame,id))=protocol::unwrap(&bytes)else{return};if id&0xffff_0000!=PREFIX.load(Ordering::SeqCst){return}if let Some(r)=protocol::parse(&frame){if r.flags==1{handle_response(r).await}}}
 
-fn update_form(id:&str,value:String){state::with(|s|match id{"course:name"=>s.form.course_name=value,"course:teacher"=>s.form.teacher=value,"course:room"=>s.form.room=value,"course:day"=>s.form.day=value,"course:from"=>s.form.from=value,"course:to"=>s.form.to=value,"course:weeks"=>s.form.weeks=value,"time:start-date"=>s.form.start_date=value,"time:duration"=>s.form.duration=value,"time:break"=>s.form.small_break=value,"time:big-break"=>s.form.big_break=value,"time:counts"=>s.form.period_counts=value,"time:starts"=>s.form.section_starts=value,_=>{}});}
-fn apply_time(){state::with(|s|{let f=&s.form;if !f.start_date.is_empty(){s.table.start_date=f.start_date.clone()}if let Ok(n)=f.duration.parse(){s.table.duration=n}if let Ok(n)=f.small_break.parse(){s.table.break_minutes=n}if let Ok(n)=f.big_break.parse(){s.table.big_break_minutes=n}let counts:Vec<u8>=f.period_counts.split(',').filter_map(|x|x.trim().parse::<u8>().ok()).collect();if !counts.is_empty(){s.table.period_counts=counts.into_iter().take(3).collect();while s.table.period_counts.len()<3{s.table.period_counts.push(0)}}let starts:Vec<u16>=f.section_starts.split(',').filter_map(|x|{let mut p=x.trim().split(':');Some(p.next()?.parse::<u16>().ok()?*60+p.next()?.parse::<u16>().ok()?) }).collect();if !starts.is_empty(){s.table.section_starts=starts.into_iter().take(3).collect();while s.table.section_starts.len()<3{s.table.section_starts.push(0)}}s.table.period_times=model::generate_period_times(&s.table);s.status="作息时间已更新".into();s.error=false});save_local();render();}
-async fn ui_event(id:&str,payload:&str){if id.starts_with("tab:"){if let Ok(n)=id[4..].parse(){state::with(|s|s.tab=n)}render();return}if id.starts_with("device:"){if let Ok(i)=id[7..].parse::<usize>(){state::with(|s|{if let Some(d)=s.devices.get(i){s.selected_addr=d.addr.clone();s.connected=false}})}render();return}if id.starts_with("course:")&&!id.starts_with("course:delete:"){if id!="course:add"{update_form(id,event_value(payload));return}}match id{"action:devices"=>refresh_devices().await,"action:connect"=>connect().await,"action:sync"=>sync().await,"action:import"=>import_file().await,"action:export"=>export_file().await,"action:download"=>start_download().await,"course:add"=>{let added=state::with(|s|{let f=s.form.clone();let Ok(day)=f.day.parse::<u8>()else{return false};let Ok(from)=f.from.parse::<u8>()else{return false};let to=f.to.parse::<u8>().unwrap_or(from);if f.course_name.trim().is_empty()||day==0||day>7||from==0||to<from{return false}let weeks=model::parse_weeks(Some(&Value::String(f.weeks.clone())),s.table.total_weeks);s.table.courses.push(Course{name:f.course_name,teacher:f.teacher,room:f.room,class_name:String::new(),day,from,to,weeks});true});if added{state::status("课程已添加",false);save_local()}else{state::status("课程字段无效，请检查名称、星期和节次",true)}render()},_ if id.starts_with("course:delete:")=>{if let Ok(i)=id[14..].parse::<usize>(){state::with(|s|{if i<s.table.courses.len(){let _=s.table.courses.remove(i);}});save_local();render()}},"time:apply"=>apply_time(),_=>{if id.starts_with("course:")||id.starts_with("time:"){update_form(id,event_value(payload));}}}}
+fn update_form(id:&str,value:String){state::with(|s|match id{"course:name"=>s.form.course_name=value,"course:teacher"=>s.form.teacher=value,"course:room"=>s.form.room=value,"course:day"=>s.form.day=value,"course:from"=>s.form.from=value,"course:to"=>s.form.to=value,"course:weeks"=>s.form.weeks=value,_=>{}});}
+async fn time_action(id: &str) {
+    let parts: Vec<_> = id.split(':').collect();
+    let result = if parts.get(1) == Some(&"start") || id == "time:date" {
+        let is_date = id == "time:date";
+        let index = parts.get(2).and_then(|s|s.parse::<usize>().ok()).unwrap_or(0);
+        if index > 2 { return; }
+        let current = state::with(|s| if is_date { s.table.start_date.clone() } else { schedule::time_text(s.table.section_starts.get(index).copied().unwrap_or(0)) });
+        let answer = dialog::show_dialog(dialog::DialogType::Input,dialog::DialogStyle::Website,dialog::DialogInfo {
+            title: if is_date { "修改开课日期".into() } else { format!("修改{}第一节",["上午","下午","晚上"][index]) },
+            content: format!("当前：{}。请输入{}",current,if is_date { "YYYY-MM-DD，例如 2026-09-21" } else { "HH:MM，例如 08:10" }),
+            buttons: vec![dialog::DialogButton{id:"cancel".into(),primary:false,content:"取消".into()},dialog::DialogButton{id:"save".into(),primary:true,content:"保存".into()}],
+        }).await;
+        if answer.clicked_btn_id != "save" { return; }
+        state::with(|s| if is_date { schedule::set_date(&mut s.table,&answer.input_result) } else { schedule::set_start(&mut s.table,index,&answer.input_result) })
+    } else {
+        let field = parts.get(1).copied().unwrap_or("");
+        let index = if field == "count" { parts.get(2).and_then(|n|n.parse::<usize>().ok()).unwrap_or(99) } else { 0 };
+        let direction = parts.last().and_then(|n|n.parse::<i32>().ok()).unwrap_or(0);
+        state::with(|s|schedule::adjust(&mut s.table,field,index,direction))
+    };
+    match result {
+        Ok(()) => { state::status("作息已更新，节次时间已重新计算",false); save_local(); }
+        Err(e) => state::status(e,true),
+    }
+    render();
+}
+async fn ui_event(id:&str,payload:&str){if id.starts_with("json:"){json_action(id,payload).await;return}if id.starts_with("time:"){time_action(id).await;return}if id.starts_with("tab:"){if let Ok(n)=id[4..].parse(){state::with(|s|s.tab=n)}render();return}if id.starts_with("device:"){if let Ok(i)=id[7..].parse::<usize>(){state::with(|s|{if let Some(d)=s.devices.get(i){s.selected_addr=d.addr.clone();s.connected=false}})}render();return}if id.starts_with("course:")&&!id.starts_with("course:delete:"){if id!="course:add"{update_form(id,event_value(payload));return}}match id{"action:devices"=>refresh_devices().await,"action:connect"=>connect().await,"action:sync"=>sync().await,"action:import"=>import_file().await,"action:export"=>export_file().await,"action:download"=>start_download().await,"course:add"=>{let added=state::with(|s|{let f=s.form.clone();let Ok(day)=f.day.parse::<u8>()else{return false};let Ok(from)=f.from.parse::<u8>()else{return false};let to=f.to.parse::<u8>().unwrap_or(from);if f.course_name.trim().is_empty()||day==0||day>7||from==0||to<from{return false}let weeks=model::parse_weeks(Some(&Value::String(f.weeks.clone())),s.table.total_weeks);s.table.courses.push(Course{name:f.course_name,teacher:f.teacher,room:f.room,class_name:String::new(),day,from,to,weeks});true});if added{state::status("课程已添加",false);save_local()}else{state::status("课程字段无效，请检查名称、星期和节次",true)}render()},_ if id.starts_with("course:delete:")=>{if let Ok(i)=id[14..].parse::<usize>(){state::with(|s|{if i<s.table.courses.len(){let _=s.table.courses.remove(i);}});save_local();render()}},_=>{if id.starts_with("course:")||id.starts_with("time:"){update_form(id,event_value(payload));}}}}
 
 impl lifecycle::Guest for TimetablePlugin { async fn on_load(){load_local();} }
 impl event::Guest for TimetablePlugin {
