@@ -4,7 +4,7 @@ use crate::{state::AppState, view::View};
 pub fn build(s: &AppState) -> View {
     let tabs = View::new(ui::ElementType::Div, None)
         .prop("role", "tablist")
-        .prop("aria-label", "课程表页面")
+        .prop("aria-label", "环间课程表页面")
         .row()
         .gap(6)
         .bg("transparent")
@@ -23,7 +23,7 @@ pub fn build(s: &AppState) -> View {
         .gap(12)
         .bg("transparent")
         .children([
-            View::new(ui::ElementType::P, Some("课程表同步"))
+            View::new(ui::ElementType::P, Some("环间课程表同步"))
                 .font(24)
                 .color("inherit"),
             tabs,

@@ -1,6 +1,6 @@
-# 课程表同步 AstroBox 插件
+# 环间课程表同步 AstroBox 插件
 
-这是一个 AstroBox API Level 4 / WASI 3 插件，主页包含“连接”“课程”“时间设置”三个 Tab。它独立实现课程表 JSON 解析、导出和作息时间推导，并通过课程表项目的 TimetableConnect v1 协议写入 `/data/timetable/courses.json`。
+这是一个 AstroBox API Level 4 / WASI 3 插件，主页包含“连接”“课程”“时间设置”三个 Tab。它独立实现课程表 JSON 解析、导出和作息时间推导，并通过环间课程表项目的 TimetableConnect v1 协议写入 `/data/timetable/courses.json`。
 
 API 依据：[AstroBox V4 插件开发文档](https://abox.run/docs/plugin-development/v4)。
 
@@ -20,7 +20,7 @@ API 依据：[AstroBox V4 插件开发文档](https://abox.run/docs/plugin-devel
 
 `plugin/wit/deps` 使用 AstroBox 官方 v4 接口定义。OPPOCourseTable 仅作为字段和作息行为的互操作参考；课程模型和规则在本插件中独立实现，没有复制其源码、资源或示例内容。
 
-同步依赖课程表模块端的 TimetableConnect v1（10 Pro / 3.101.043）。连接状态只有收到 HELLO 成功响应后才显示为已连接；写入只有在所有 WRITE ACK 和 COMMIT 成功后才报告完成。
+同步依赖环间课程表模块端的 TimetableConnect v1（10 Pro / 3.101.043）。连接状态只有收到 HELLO 成功响应后才显示为已连接；写入只有在所有 WRITE ACK 和 COMMIT 成功后才报告完成。
 
 当前已完成源码、单元测试和 ABP 打包验证，尚未在真实手环和 AstroBox 宿主上进行物理连接验证。
 
@@ -45,3 +45,7 @@ API 依据：[AstroBox V4 插件开发文档](https://abox.run/docs/plugin-devel
 
 - 连接页增加“接收课表”开启提醒和插件连接问题的重试提示。
 - “课程”页顶部的课程表名称改为独立输入框，直接编辑后自动保存，导出和同步使用保存的名称。
+
+## 0.1.4 软件名称更新
+
+软件统一命名为“环间课程表”，插件名称更新为“环间课程表同步”，并同步更新主页标题、连接提示和插件元数据。现有课表、用户课表名称及 TimetableConnect 协议保持兼容。

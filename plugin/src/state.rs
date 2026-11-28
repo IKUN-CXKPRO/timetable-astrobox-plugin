@@ -69,7 +69,7 @@ impl Default for AppState {
             selected_addr: String::new(),
             connected: false,
             busy: false,
-            status: "请选择设备并连接课程表模块".into(),
+            status: "请选择设备并连接环间课程表模块".into(),
             error: false,
             pending: None,
             prefix: 0,

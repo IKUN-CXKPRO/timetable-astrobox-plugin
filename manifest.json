@@ -1,8 +1,8 @@
 {
-  "name": "课程表模块同步",
+  "name": "环间课程表同步",
   "icon": "icon.png",
-  "version": "0.1.3",
-  "description": "编辑、导入导出并同步课程表模块数据。",
+  "version": "0.1.4",
+  "description": "编辑、导入导出并同步环间课程表模块数据。",
   "author": "IKUN_CXKPRO",
   "website": "",
   "entry": "timetable_astrobox_plugin.wasm",
