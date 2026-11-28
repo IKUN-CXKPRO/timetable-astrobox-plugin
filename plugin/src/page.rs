@@ -78,6 +78,8 @@ fn connection(s: &AppState) -> View {
         })
         .collect::<Vec<_>>();
     let mut children = vec![
+        View::text("连接前确保手环点击了“接收课表”按钮，确保开启状态。如果连接出现问题，请重新启用插件后重试。")
+            .font(12),
         View::text(if s.connected {
             "● 模块已连接"
         } else {
@@ -170,9 +172,10 @@ fn courses(s: &AppState) -> View {
         "课程",
         [
             View::new(ui::ElementType::Div, None)
-                .row().align_center().gap(8)
-                .child(View::text(format!("课程表名称：{}", s.table.name)).grow())
-                .child(View::button("修改名称", "table:rename")),
+                .column().gap(6)
+                .child(View::text("课程表名称"))
+                .child(View::input("table:name", &s.table.name, "请输入课程表名称").width_full())
+                .child(View::text("修改后自动保存").font(12)),
             fields,
             View::button("添加课程", "course:add"),
             View::text(format!("已配置 {} 门课程", s.table.courses.len())),
