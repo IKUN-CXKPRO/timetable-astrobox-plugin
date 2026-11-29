@@ -1,5 +1,3 @@
 /plugin/target/
-/dist/*.wasm
-/dist/*.abp
 .DS_Store
 
