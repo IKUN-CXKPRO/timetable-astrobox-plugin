@@ -283,8 +283,41 @@ fn section(label: &str, count: u8, start: &str, index: usize, total: usize) -> V
             divider(),
         ])
 }
+fn preference_switch(label:&str,on:bool,id:&str)->View {
+    View::new(ui::ElementType::Div,None).row().align_center().padding(16).gap(12)
+        .child(View::text(label).grow().font(18))
+        .child(View::new(ui::ElementType::Switch,None).prop("checked",if on{"true"}else{"false"}).on(crate::view::On::Change,id))
+}
+fn preference_entry(label:&str,value:&str,id:&str)->View {
+    View::button("",id).plain().row().align_center().width_full().padding(16).radius(20).border(1,LINE).color("inherit")
+        .child(View::text(label).grow().font(16)).child(View::text(format!("{}  ›",value)).color(MUTED).font(14))
+}
+fn reminder_page(s:&AppState)->View {
+    let p=&s.table.settings;
+    let mut children=vec![View::button("‹ 返回时间设置","pref:back").plain(),View::text(match s.preference_page {1=>"提醒时间",2=>"闹钟提醒",_=>"倒计时提醒"}).font(22)];
+    if s.preference_page==1 {
+        children.push(preference_switch("提醒",p.reminder_on,"pref:reminder"));
+        let mut choices=Vec::new();
+        for (minutes,label) in crate::reminders::PRESETS {
+            let checked=p.reminder_times.contains(&minutes);
+            choices.push(View::button("",&format!("pref:time:{minutes}")).plain().row().align_center().width_full().padding(16).gap(10)
+                .prop("role","checkbox").prop("aria-checked",if checked{"true"}else{"false"})
+                .color("inherit").child(View::text(label).grow().font(18))
+                .child(View::text(if checked{"✓"}else{"○"}).color(if checked{ACCENT}else{MUTED}).font(22)));
+        }
+        for minutes in p.reminder_times.iter().filter(|n|!crate::reminders::PRESETS.iter().any(|(m,_)|m==*n)) {
+            choices.push(preference_entry(&format!("提前 {} 分钟",minutes),"✓ 已选",&format!("pref:time:{minutes}")));
+        }
+        children.push(View::new(ui::ElementType::Div,None).column().radius(24).bg(CONTROL).children(choices));
+        children.push(preference_entry("自定义","分钟数","pref:custom"));
+    }else if s.preference_page==2 {children.push(preference_switch("闹钟提醒",p.alarm_on,"pref:alarm"));}
+    else{children.push(preference_switch("倒计时提醒",p.countdown_on,"pref:countdown"));}
+    children.push(View::text("设置随课表一起同步，写入系统日程时使用。").font(12).color(MUTED));
+    View::new(ui::ElementType::Div,None).column().gap(16).children(children)
+}
 
 fn timing(s: &AppState) -> View {
+    if s.preference_page!=0 {return reminder_page(s)}
     let total = s.table.period_counts.iter().map(|n| *n as usize).sum();
     let mut sections = Vec::new();
     for (i, label) in ["上午", "下午", "晚上"].iter().enumerate() {
@@ -383,6 +416,9 @@ fn timing(s: &AppState) -> View {
         .gap(16)
         .children([
             panel,
+            preference_entry("提醒时间",&crate::reminders::summary(&s.table.settings),"pref:page:1"),
+            preference_entry("闹钟提醒",if s.table.settings.alarm_on{"开"}else{"关"},"pref:page:2"),
+            preference_entry("倒计时提醒",if s.table.settings.countdown_on{"开"}else{"关"},"pref:page:3"),
             View::new(ui::ElementType::Div, None)
                 .row()
                 .align_center()

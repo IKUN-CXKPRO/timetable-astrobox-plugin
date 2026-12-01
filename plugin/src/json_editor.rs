@@ -100,6 +100,7 @@ mod device_tests {
         remote.name = "手环上的课表".into();
         remote.duration = 40;
         remote.settings.reminder_minutes = 5;
+        remote.settings.reminder_times = vec![5];
         remote.period_times = model::generate_period_times(&remote);
         remote.courses.push(model::Course {
             name: "数学".into(), teacher: "老师".into(), room: "101".into(),

@@ -10,6 +10,7 @@ pub struct Device {
 pub struct AppState {
     pub root: Option<String>,
     pub tab: u8,
+    pub preference_page: u8,
     pub table: Table,
     pub devices: Vec<Device>,
     pub selected_addr: String,
@@ -64,6 +65,7 @@ impl Default for AppState {
         Self {
             root: None,
             tab: 0,
+            preference_page: 0,
             table: t,
             devices: vec![],
             selected_addr: String::new(),

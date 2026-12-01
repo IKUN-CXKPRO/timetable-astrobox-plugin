@@ -17,7 +17,8 @@ pub struct Course {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub week_offset: i32, pub same_length: bool, pub per_period_minutes: Vec<u16>,
-    pub reminder_on: bool, pub reminder_minutes: u16, pub theme_id: String,
+    pub reminder_on: bool, pub reminder_minutes: u16, pub reminder_times: Vec<u16>,
+    pub alarm_on: bool, pub countdown_on: bool, pub theme_id: String,
     pub extras: Map<String, Value>,
 }
 
@@ -34,7 +35,7 @@ pub struct Table {
 pub struct ImportReport { pub table: Table, pub warnings: Vec<String>, pub has_time_fields: bool }
 
 impl Default for Settings {
-    fn default() -> Self { Self { week_offset: 0, same_length: true, per_period_minutes: vec![], reminder_on: true, reminder_minutes: 20, theme_id: "ink".into(), extras: Map::new() } }
+    fn default() -> Self { Self { week_offset: 0, same_length: true, per_period_minutes: vec![], reminder_on: true, reminder_minutes: 20, reminder_times: vec![20], alarm_on: false, countdown_on: false, theme_id: "ink".into(), extras: Map::new() } }
 }
 
 impl Default for Table {
@@ -90,7 +91,14 @@ pub fn parse_json(text: &str) -> Result<ImportReport, String> {
     if has_explicit_times { t.period_times=explicit_times; let old_counts=t.period_counts.clone(); let old_starts=t.section_starts.clone(); infer_counts_and_starts(&mut t); if has_pc{t.period_counts=old_counts;} if has_ps{t.section_starts=old_starts;} }
     else if has_time { t.period_times=generate_period_times(&t); }
     let settings = key(obj,&["settings"]).and_then(Value::as_object);
-    if let Some(s)=settings { t.settings.week_offset=i32v(key(s,&["weekOffset"]),0); t.settings.same_length=boolv(key(s,&["sameLength"]),true); t.settings.per_period_minutes=key(s,&["perPeriodMinutes"]).map(|v|v.as_array().unwrap_or(&vec![]).iter().filter_map(|x|x.as_u64().and_then(|n|u16::try_from(n).ok())).collect()).unwrap_or_default(); t.settings.reminder_on=boolv(key(s,&["reminderOn"]),true); t.settings.reminder_minutes=u16v(key(s,&["reminderMinutes"]),20); t.settings.theme_id=strv(key(s,&["themeId"]),"ink"); t.settings.extras=s.iter().filter(|(k,_)|!["weekOffset","sameLength","perPeriodMinutes","reminderOn","reminderMinutes","themeId"].contains(&k.as_str())).map(|(k,v)|(k.clone(),v.clone())).collect(); }
+    if let Some(s)=settings { t.settings.week_offset=i32v(key(s,&["weekOffset"]),0); t.settings.same_length=boolv(key(s,&["sameLength"]),true); t.settings.per_period_minutes=key(s,&["perPeriodMinutes"]).map(|v|v.as_array().unwrap_or(&vec![]).iter().filter_map(|x|x.as_u64().and_then(|n|u16::try_from(n).ok())).collect()).unwrap_or_default(); t.settings.reminder_on=boolv(key(s,&["reminderOn"]),true); t.settings.reminder_minutes=u16v(key(s,&["reminderMinutes"]),20); t.settings.reminder_times = if let Some(value)=key(s,&["reminderTimes"]) {
+        let values=value.as_array().ok_or("reminderTimes 必须是分钟数数组")?;
+        let mut times=Vec::new();
+        for value in values {let n=value.as_u64().filter(|n|*n<=10080).ok_or("提醒时间范围为 0–10080 分钟")? as u16;if !times.contains(&n){times.push(n);}}
+        times.sort_unstable();if times.len()>10{return Err("最多选择 10 个提醒时间".into())}times
+    }else{vec![t.settings.reminder_minutes]};
+    t.settings.alarm_on=boolv(key(s,&["alarmOn"]),false);t.settings.countdown_on=boolv(key(s,&["countdownOn"]),false);
+    t.settings.theme_id=strv(key(s,&["themeId"]),"ink"); t.settings.extras=s.iter().filter(|(k,_)|!["weekOffset","sameLength","perPeriodMinutes","reminderOn","reminderMinutes","reminderTimes","alarmOn","countdownOn","themeId"].contains(&k.as_str())).map(|(k,v)|(k.clone(),v.clone())).collect(); }
     let courses_v=key(obj,&["courses","lessons","课程"]).and_then(Value::as_array).cloned().unwrap_or_default();
     for (idx,cv) in courses_v.iter().enumerate() {
         let Some(c)=cv.as_object() else { warnings.push(format!("第{}项课程不是对象，已跳过",idx+1)); continue; };
@@ -132,7 +140,7 @@ fn parse_week_string(s:&str,out:&mut Vec<u8>,total:u8){for part in s.replace('�
 pub fn export_json(t:&Table, expand_weeks:bool)->String{
     let mut root= t.extras.clone(); root.insert("name".into(),json!(t.name));root.insert("startDate".into(),json!(t.start_date));root.insert("totalWeeks".into(),json!(t.total_weeks));root.insert("pc".into(),json!(t.period_counts));root.insert("ps".into(),json!(t.section_starts.iter().map(|n|time_string(*n)).collect::<Vec<_>>()));root.insert("dt".into(),json!(t.duration));root.insert("breakMinutes".into(),json!(t.break_minutes));root.insert("bigBreakMinutes".into(),json!(t.big_break_minutes));root.insert("periodTimes".into(),json!(t.period_times.iter().map(|p|json!({"period":p.period,"start":p.start,"end":p.end})).collect::<Vec<_>>()));
     root.insert("courses".into(),json!(t.courses.iter().map(|c|{let weeks=if expand_weeks&&c.weeks.is_empty(){(1..=t.total_weeks).collect()}else{c.weeks.clone()};json!({"name":c.name,"teacher":c.teacher,"room":c.room,"class":c.class_name,"day":c.day,"from":c.from,"to":c.to,"weeks":weeks})}).collect::<Vec<_>>()));
-    let mut s=t.settings.extras.clone();s.insert("weekOffset".into(),json!(t.settings.week_offset));s.insert("sameLength".into(),json!(t.settings.same_length));s.insert("perPeriodMinutes".into(),json!(t.settings.per_period_minutes));s.insert("reminderOn".into(),json!(t.settings.reminder_on));s.insert("reminderMinutes".into(),json!(t.settings.reminder_minutes));s.insert("themeId".into(),json!(t.settings.theme_id));root.insert("settings".into(),Value::Object(s));serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_else(|_|"{}".into())
+    let mut s=t.settings.extras.clone();s.insert("weekOffset".into(),json!(t.settings.week_offset));s.insert("sameLength".into(),json!(t.settings.same_length));s.insert("perPeriodMinutes".into(),json!(t.settings.per_period_minutes));s.insert("reminderOn".into(),json!(t.settings.reminder_on));s.insert("reminderMinutes".into(),json!(t.settings.reminder_times.first().copied().unwrap_or(0)));s.insert("reminderTimes".into(),json!(t.settings.reminder_times));s.insert("alarmOn".into(),json!(t.settings.alarm_on));s.insert("countdownOn".into(),json!(t.settings.countdown_on));s.insert("themeId".into(),json!(t.settings.theme_id));root.insert("settings".into(),Value::Object(s));serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_else(|_|"{}".into())
 }
 
 pub fn device_json(t:&Table)->Result<String,String>{
@@ -147,6 +155,14 @@ fn civil_from_days(z:i64)->Option<String>{let z=z+719468;let era=(if z>=0{z}else
 #[cfg(test)]
 mod tests {
  use super::*;
+ #[test] fn reminder_options_roundtrip(){
+  let old=parse_json(r#"{"settings":{"reminderMinutes":15},"courses":[]}"#).unwrap();assert_eq!(old.table.settings.reminder_times,vec![15]);
+  let report=parse_json(r#"{"settings":{"reminderOn":true,"reminderTimes":[10,0,5,5],"alarmOn":true,"countdownOn":true,"themeId":"ink"},"courses":[]}"#).unwrap();
+  let text=export_json(&report.table,false);let restored=parse_json(&text).unwrap().table;
+  assert_eq!(restored.settings.reminder_times,vec![0,5,10]);assert!(restored.settings.alarm_on && restored.settings.countdown_on);
+  assert!(parse_json(r#"{"settings":{"reminderTimes":[10081]}}"#).is_err());
+  let empty=parse_json(r#"{"settings":{"reminderOn":false,"reminderTimes":[]}}"#).unwrap();assert!(empty.table.settings.reminder_times.is_empty());
+ }
  #[test] fn sections_reset_and_alternate_breaks(){let t=Table::default();let p=&t.period_times;assert_eq!(p[0].start,"08:00");assert_eq!(p[1].start,"08:55");assert_eq!(p[2].start,"10:00");assert_eq!(p[4].start,"14:00");}
  #[test] fn aliases_and_empty_weeks(){let r=parse_json(r#"{"table":{"课程":[{"课程名":"数学","星期":1,"起始节":1,"结束节":2,"周次":"1-2,4"}],"startDate":"2026-09-21"}}"#).unwrap();assert_eq!(r.table.courses[0].weeks,vec![1,2,4]);assert_eq!(r.table.courses[0].name,"数学");}
  #[test] fn roundtrip_preserves_periods(){let r=parse_json(r#"{"name":"x","pc":[2,0,0],"ps":["08:00"],"periodTimes":[{"period":1,"start":"08:00","end":"08:30"},{"period":2,"start":"08:40","end":"09:20"}],"courses":[]}"#).unwrap();assert_eq!(r.table.period_times[1].end,"09:20");let out=export_json(&r.table,false);assert!(out.contains("09:20"));}
