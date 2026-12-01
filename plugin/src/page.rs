@@ -312,7 +312,7 @@ fn reminder_page(s:&AppState)->View {
         children.push(preference_entry("自定义","分钟数","pref:custom"));
     }else if s.preference_page==2 {children.push(preference_switch("闹钟提醒",p.alarm_on,"pref:alarm"));}
     else{children.push(preference_switch("倒计时提醒",p.countdown_on,"pref:countdown"));}
-    children.push(View::text("设置随课表一起同步，写入系统日程时使用。").font(12).color(MUTED));
+    children.push(View::text("设置随课表同步并写入日程记录。系统当前只读取一个提前时间；完整多选及开关已保存，尚未全部接入系统触发。").font(12).color(MUTED));
     View::new(ui::ElementType::Div,None).column().gap(16).children(children)
 }
 

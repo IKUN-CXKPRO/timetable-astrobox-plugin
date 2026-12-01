@@ -7,4 +7,4 @@ pub fn toggle(settings:&mut Settings,minutes:u16)->Result<(),String>{
     settings.reminder_minutes=settings.reminder_times.first().copied().unwrap_or(0);Ok(())
 }
 pub fn summary(settings:&Settings)->String{if !settings.reminder_on{"关闭".into()}else{format!("已选 {} 个时间",settings.reminder_times.len())}}
-#[cfg(test)]mod tests{use super::*;#[test]fn selections_are_independent(){let mut s=Settings::default();toggle(&mut s,0).unwrap();toggle(&mut s,5).unwrap();assert_eq!(s.reminder_times,vec![0,5,20]);toggle(&mut s,5).unwrap();assert_eq!(s.reminder_times,vec![0,20]);assert!(toggle(&mut s,10081).is_err());}}
+#[cfg(test)]mod tests{use super::*;#[test]fn selections_are_independent(){let mut s=Settings::default();toggle(&mut s,0).unwrap();toggle(&mut s,5).unwrap();assert_eq!(s.reminder_times,vec![0,5,10]);toggle(&mut s,5).unwrap();assert_eq!(s.reminder_times,vec![0,10]);assert!(toggle(&mut s,10081).is_err());}}

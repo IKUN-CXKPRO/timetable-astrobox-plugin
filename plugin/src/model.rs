@@ -35,7 +35,7 @@ pub struct Table {
 pub struct ImportReport { pub table: Table, pub warnings: Vec<String>, pub has_time_fields: bool }
 
 impl Default for Settings {
-    fn default() -> Self { Self { week_offset: 0, same_length: true, per_period_minutes: vec![], reminder_on: true, reminder_minutes: 20, reminder_times: vec![20], alarm_on: false, countdown_on: false, theme_id: "ink".into(), extras: Map::new() } }
+    fn default() -> Self { Self { week_offset: 0, same_length: true, per_period_minutes: vec![], reminder_on: true, reminder_minutes: 10, reminder_times: vec![10], alarm_on: false, countdown_on: false, theme_id: "ink".into(), extras: Map::new() } }
 }
 
 impl Default for Table {
@@ -91,12 +91,13 @@ pub fn parse_json(text: &str) -> Result<ImportReport, String> {
     if has_explicit_times { t.period_times=explicit_times; let old_counts=t.period_counts.clone(); let old_starts=t.section_starts.clone(); infer_counts_and_starts(&mut t); if has_pc{t.period_counts=old_counts;} if has_ps{t.section_starts=old_starts;} }
     else if has_time { t.period_times=generate_period_times(&t); }
     let settings = key(obj,&["settings"]).and_then(Value::as_object);
-    if let Some(s)=settings { t.settings.week_offset=i32v(key(s,&["weekOffset"]),0); t.settings.same_length=boolv(key(s,&["sameLength"]),true); t.settings.per_period_minutes=key(s,&["perPeriodMinutes"]).map(|v|v.as_array().unwrap_or(&vec![]).iter().filter_map(|x|x.as_u64().and_then(|n|u16::try_from(n).ok())).collect()).unwrap_or_default(); t.settings.reminder_on=boolv(key(s,&["reminderOn"]),true); t.settings.reminder_minutes=u16v(key(s,&["reminderMinutes"]),20); t.settings.reminder_times = if let Some(value)=key(s,&["reminderTimes"]) {
+    if let Some(s)=settings { t.settings.week_offset=i32v(key(s,&["weekOffset"]),0); t.settings.same_length=boolv(key(s,&["sameLength"]),true); t.settings.per_period_minutes=key(s,&["perPeriodMinutes"]).map(|v|v.as_array().unwrap_or(&vec![]).iter().filter_map(|x|x.as_u64().and_then(|n|u16::try_from(n).ok())).collect()).unwrap_or_default(); t.settings.reminder_on=boolv(key(s,&["reminderOn"]),true); t.settings.reminder_minutes=u16v(key(s,&["reminderMinutes"]),10); t.settings.reminder_times = if let Some(value)=key(s,&["reminderTimes"]) {
         let values=value.as_array().ok_or("reminderTimes 必须是分钟数数组")?;
         let mut times=Vec::new();
         for value in values {let n=value.as_u64().filter(|n|*n<=10080).ok_or("提醒时间范围为 0–10080 分钟")? as u16;if !times.contains(&n){times.push(n);}}
         times.sort_unstable();if times.len()>10{return Err("最多选择 10 个提醒时间".into())}times
-    }else{vec![t.settings.reminder_minutes]};
+    }else{if t.settings.reminder_minutes>10080{return Err("提醒时间范围为 0–10080 分钟".into())}vec![t.settings.reminder_minutes]};
+    t.settings.reminder_minutes=t.settings.reminder_times.first().copied().unwrap_or(0);
     t.settings.alarm_on=boolv(key(s,&["alarmOn"]),false);t.settings.countdown_on=boolv(key(s,&["countdownOn"]),false);
     t.settings.theme_id=strv(key(s,&["themeId"]),"ink"); t.settings.extras=s.iter().filter(|(k,_)|!["weekOffset","sameLength","perPeriodMinutes","reminderOn","reminderMinutes","reminderTimes","alarmOn","countdownOn","themeId"].contains(&k.as_str())).map(|(k,v)|(k.clone(),v.clone())).collect(); }
     let courses_v=key(obj,&["courses","lessons","课程"]).and_then(Value::as_array).cloned().unwrap_or_default();
