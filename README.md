@@ -16,6 +16,8 @@ API 依据：[AstroBox V4 插件开发文档](https://abox.run/docs/plugin-devel
 
 插件读写 OPPOCourseTable 兼容的 JSON 字段：`name`、`startDate`、`totalWeeks`、`pc`、`ps`、`dt`、`breakMinutes`、`bigBreakMinutes`、`periodTimes`、`courses` 和 `settings`。导入支持常见中英文别名、周次列表/范围/单双周，导出始终写出完整 `periodTimes`。同步前会将空周次展开为完整教学周，并按设备协议限制检查数据，不会静默截断。
 
+导入 JSON 时会自动识别 Nexio Schedule 的分享 JSON 和单课表备份 JSON，并转换为上述格式。支持 `schedule_name`、`semester_settings`、`settings`、`times`、`time_config` 以及 Nexio 课程字段 `dayOfWeek`、`startSection`、`endSection`、`startWeek`、`endWeek`、`weekType`、`selectedWeeks`、`classroom`、`location` 和 `teacher`。Nexio 的 `YYYY/MM/DD` 开课日期会转换为设备使用的 `YYYY-MM-DD`，`pre_class_reminder_minutes` 会转换为插件的单项提醒设置。Nexio 自定义课程时间目前按其节次字段同步，并在导入摘要中提示。
+
 ## 来源与实现边界
 
 `plugin/wit/deps` 使用 AstroBox 官方 v4 接口定义。OPPOCourseTable 仅作为字段和作息行为的互操作参考；课程模型和规则在本插件中独立实现，没有复制其源码、资源或示例内容。
@@ -49,6 +51,13 @@ API 依据：[AstroBox V4 插件开发文档](https://abox.run/docs/plugin-devel
 ## 0.1.4 软件名称更新
 
 软件统一命名为“环间课程表”，插件名称更新为“环间课程表同步”，并同步更新主页标题、连接提示和插件元数据。现有课表、用户课表名称及 TimetableConnect 协议保持兼容。
+
+## 0.1.6 Nexio JSON 导入
+
+- 导入文本和 JSON 文件时自动识别 Nexio 分享格式及单课表备份格式。
+- 转换课程名称、教师、教室、星期、节次、周次、课表名称、开课日期及节次时间。
+- 支持 Nexio 的单双周和稀疏 `selectedWeeks`，不会把单周/双周误当成连续周次。
+- 转换后仍经过插件原有的课程数量、节次数量和日期校验。
 
 ## 0.1.5 提醒设置
 
